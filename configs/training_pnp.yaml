@@ -1,0 +1,168 @@
+# MegaPose Training Configuration for PosePipeline
+
+# export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+
+experiment_name: "pnp_transformer"
+seed: 42
+log_dir: "experiments"
+
+# Dataset configuration
+data:
+  dataset_type: "megapose"
+  batch_size: 128
+  num_workers: 8
+  crop_size: 224
+  min_visib_fract: 0.1 # Minimum visibility fraction for an object to be included in the dataset.
+  max_objects_per_image: 4 # If batch size is 32 and max object is 4, then there at least 8 different images/scenes in each batch
+  
+  # NOTE: Keep GT correspondence calculation as false for stage 2
+  calc_gt_corres: False # Whether to calculate ground truth correspondences. 
+
+  apply_rgb_augmentation: true  # Apply RGB augmentations to training data
+  apply_depth_augmentation: false  # Apply depth augmentations to training data
+  # train_shard_ratio: 0.95  # Only used when bop_val.enabled=false; ignored otherwise
+
+  models_info_path: null  # optional fallback (mm); onboarding metadata preferred
+  template_cache_size: 300  # FIFO cache per worker (~0.5MB/entry, ~150MB/worker at 4 workers)
+  shuffle_buffer_size: 1000  # webdataset sample-level shuffle buffer
+
+  # ---------------------------------------------------------------------------
+  # Dataset splits.
+  # Add one entry per MegaPose split to train on.
+  # Set 'enabled: false' to skip a split without deleting its config block.
+  # Each split is partitioned independently (per-split train/val shard ratio).
+  # When multiple splits are enabled, their training shards are interleaved
+  # sample-by-sample so the model sees a mixed object distribution every epoch.
+  # ---------------------------------------------------------------------------
+  splits:
+    - name: "gso"
+      enabled: true
+      webdataset_dir: "data/MegaPose-GSO"
+      template_dir: "data/onboarding/gso"
+      models_json: "data/MegaPose-GSO/gso_models.json"
+
+    - name: "shapenet"
+      enabled: false
+      webdataset_dir: "data/MegaPose-ShapeNetCore"
+      template_dir: "data/onboarding/shapenet"
+      models_json: "data/MegaPose-ShapeNetCore/shapenet_models.json"
+
+  # External BOP validation dataset.
+  # When enabled, train_shard_ratio is overridden to 1.0 for all splits
+  # (all shards go to training, validation uses the BOP dataset instead).
+  bop_val:
+    enabled: true
+    dataset_root: "data/bop_datasets/ycbv"     # path to BOP dataset root
+    template_dir: "data/onboarding/ycbv_croco"       # pre-rendered templates for this dataset
+    split: "test"
+    max_samples: 1024     # subsample for speed; null = use all test-target instances
+    min_visib_fract: 0.1  # minimum GT visibility fraction to include an instance
+    seed: 42              # seed for reproducible subsampling
+
+# Model configuration
+model:
+  crop_size: 224
+  # TODO: Infer patch size from encoder model_name (e.g., ViT-B/16 -> 16x16, ViT-L/14 -> 14x14, etc.)
+  patch_size: 16       # DINOv3 ViT-x/16 -> 14x14 = 196 patches @ 224px
+
+  correspondence_estimator: "croco" # 'croco' or 'dino_ct'
+
+  # DINOv3 configuration (used when correspondence_estimator: dino_ct)
+  dino:
+    model_name: "facebook/dinov3-vitl16-pretrain-lvd1689m"
+    layer_index: -1  # Extract patch features from this layer (-1 for last layer)
+    trainable: false
+
+  # Correspondence Transformer (used when correspondence_estimator: dino_ct)
+  corres_transformer:
+    # input_dim is inferred automatically from dino.model_name (dino_extractor.feature_dim).
+    decoder_dim: 768
+    n_dec_heads: 12        # 768 / 64 = 12
+    num_decoder_layers: 12
+    ffn_ratio: 4           # FFN hidden dim = ffn_ratio * d_dec
+    dropout_rate: 0.1
+    activation: "gelu"
+
+  # CroCoV2 configuration (used when correspondence_estimator: croco)
+  croco:
+    checkpoint_path: "external/croco/pretrained_models/CroCo_V2_ViTLarge_BaseDecoder.pth"
+    freeze_encoder: true
+    freeze_decoder: true
+      
+  # PnP Transformer
+  pnp_transformer:
+    d_pnp_enc: 1024            # Internal dimension of PnPEncoder tokens
+    d_pose_enc: 512            # Internal dimension of PoseEncoder tokens
+    d_pose_dec: 512            # Internal dimension of PoseDecoder tokens
+    d_latent: 256              # Dimension of abstract representation z for SE(3) pose 
+    n_heads_pnp_enc: 16        # Number of heads for PnPEncoder
+    num_encoder_layers: 4      # Number of PnPEncoder layers
+    ffn_ratio: 4               # dim_feedforward = ffn_ratio * d_pnp
+    dropout: 0.1
+    enable_pose_enc: false      # Enable PoseEncoder (for ablation studies)
+    use_cls_token: true        # true: CLS aggregation | false: average-pool
+
+  # Rotary Positional Embedding (RoPE) 
+  # Following the configuration used in DINOv3
+  rope:
+    base: 100.0
+    normalize_coords: separate
+    shift_coords: null
+    jitter_coords: null
+    rescale_coords: 2.0
+
+# Loss configuration
+loss:
+  # Temperature for softmax / KL-Div scaling
+  temperature: 1.0
+
+  # TODO: Use dynamic loss weights
+  cls_loss_weight: 0.0            # Cross-entropy classification loss weight
+  offset_loss_weight: 0.0         # L1 offset regression loss weight
+
+  jepa_loss_weight: 0.2          # Top-level scalar multiplier for the whole JEPA Pose loss
+  jepa_lambda_latent: 1.0        # Weight for latent alignment term
+  jepa_lambda_rot: 1.0           # Weight for geodesic rotation loss
+  jepa_lambda_trans: 1.0         # Weight for translation L2 loss
+
+  # NOTE: Initially start with 0.1 for dpm_loss_weight, then increase it to 10.0 and make jepa_loss_weight to 0.1
+  dpm_loss_weight: 10.0           # Weight for DPM loss (enable in late training - 1.b & Stage 2)
+  dpm_lambda_rot: 1.0
+  dpm_lambda_xy: 1.0
+  dpm_lambda_z: 1.0
+
+
+# Optimizer configuration
+optimizer:
+  type: "adamw"
+  lr: 2.0e-5
+  weight_decay: 0.01
+  #betas: [0.9, 0.999]
+  
+  # Learning rate scheduler (stepped after every optimizer step)
+  scheduler:
+    type: "cosine"
+    # Linear warmup: ramp LR from ~0 -> lr over this many steps.
+    # 2000 steps ≈ 64k samples at batch_size=32 — enough to stabilise
+    # Total cosine cycle length = num_epochs x steps_per_epoch
+    # (1040 + 1040) * 1000 * 4 = 8,320,000 (number of samples in a single epoch with max 4 object from each scene)
+    # (8,320,000 * 2) / 32 = 520,000 (number of steps in 2 epochs with batch size of 32)
+    warmup_steps: 30000
+    total_steps: 300000
+    min_lr: 1.0e-6 # Floor LR — never decays below this value. # TODO: We can make it smaller? Is this the correct min value?
+
+# Training configuration
+training:
+  num_epochs: 2 # NOTE: We are not using epochs, training is done based on steps
+  accelerator: "auto"  #"gpu"
+  devices: "auto"  # Number of GPUs
+  gradient_clip: 4.0
+  accumulate_grad_batches: 1 # No accumulation
+  log_interval: 100
+  precision: "32"
+
+  monitor: "total_loss" # TODO: Save the model based on this metric (start with total_loss then switch to dpm_loss)
+  save_top_k: 5
+  val_check_interval: 1000
+  default_checkpoint_interval: -1 # Save model weights regardless of the validation score, Set a positive value to activate
+  limit_val_batches: 100

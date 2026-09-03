@@ -1,0 +1,23 @@
+# Python packaging
+build/
+dist/
+*.egg-info/
+**/__pycache__/
+
+# jupyter notebook checkpoints
+*.ipynb_checkpoints
+
+# vscode directory
+.vscode/
+
+# Dataset directories/symbolic-links and third party directories
+/data/
+/data
+third_party/
+
+# Model checkpoints and outputs
+experiments/
+external/
+pretrained/
+results/
+visualizations/

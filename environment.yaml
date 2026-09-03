@@ -1,0 +1,30 @@
+name: pnp_transformer
+channels:
+  - pytorch
+  - nvidia
+  - conda-forge
+dependencies:
+  - python=3.11
+  - pip
+  - pytorch=2.4.0
+  - torchvision=0.19.0
+  - torchaudio
+  - pytorch-cuda=12.1
+  - pip:
+      - "numpy<2.0"
+      - xformers==0.0.27.post2
+      - pytorch-lightning
+      - torchmetrics
+      - opencv-python
+      - setuptools<70
+      - scipy
+      - scikit-learn
+      - matplotlib
+      - pyyaml
+      - tqdm
+      - pyrender
+      - bpy
+      - huggingface-hub
+      - webdataset
+      - open3d
+      - seaborn
