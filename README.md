@@ -4,8 +4,19 @@
 <h3 align="center">
 <p>R6D Workshop @ ECCV 2026</p></h3>
 
-<!-- <a href="https://arxiv.org/abs/2605.15195" target="_blank" rel="noopener noreferrer"><img src="https://img.shields.io/badge/arXiv-2605.15195-b31b1b" alt="arXiv"></a> -->
-<a href="https://huggingface.co/ebylmz/pnp-transformer-pretrained"><img src='https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Pretrained%20Models-blue'></a>
+
+<!-- Poster Badge -->
+<a href="assets/eccv_poster.pdf" target="_blank" rel="noopener noreferrer">
+  <img src="https://img.shields.io/badge/ECCV_2026-Poster-green" alt="Poster">
+</a>
+<!-- Paper Badge -->
+<a href="https://openreview.net/forum?id=jVK75V3Wto" target="_blank" rel="noopener noreferrer">
+  <img src="https://img.shields.io/badge/OpenReview-Paper-8C1515" alt="Paper">
+</a>
+<!-- Hugging Face Pretrained Models -->
+<a href="https://huggingface.co/ebylmz/pnp-transformer-pretrained" target="_blank" rel="noopener noreferrer">
+  <img src="https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Pretrained%20Models-blue" alt="Hugging Face">
+</a>
 
 <p>
   <span class="author"><a href="https://ebylmz.github.io/">Emirkan Burak Yilmaz</a></span>
@@ -17,7 +28,7 @@
 </div>
 
 <p align="justify">
-This is the official implementation of our work <b>PnP-Transformer</b>. PnP-Transformer takes 2D–3D correspondences and predicts the 6D object pose, while learning a latent representation of the underlying transformation through its joint-embedding architecture. We combine PnP-Transformer with a patch classification and offset regression module to establish the 2D–3D correspondences. Our method achieves a <b>41.2%</b> mean AR score across seven core BOP benchmark datasets at an inference latency of <b>0.46 s/obj</b>, outperforming prior baselines such as RayPose (39.1%) and FoundPose (37.3%), while placing behind only Co-op (58.4%). When our correspondence module is combined with EPnP-RANSAC instead of PnP-Transformer, it achieves a <b>52.2%</b> mean AR score at the cost of an additional <b>60ms</b> per object (0.52 s/obj), ranking <b>second</b> overall among zero-shot coarse pose estimation methods.
+This is the official implementation of our work <b>PnP-Transformer</b>. PnP-Transformer takes 2D–3D correspondences and predicts the 6D object pose, while learning a latent representation of the underlying transformation through its joint-embedding architecture. We combine PnP-Transformer with a patch classification and offset regression module to establish the 2D–3D correspondences. Our method achieves a <b>41.2%</b> mean AR score across seven core BOP benchmark datasets at an inference latency of <b>0.46 s/obj</b>, outperforming prior baselines such as RayPose (39.1%) and FoundPose (37.3%), while placing behind only Co-op (58.4%). When our correspondence module is combined with EPnP-RANSAC instead of PnP-Transformer, it achieves a <b>52.2%</b> mean AR score at the cost of an additional <b>60ms</b> per object (0.52 s/obj), ranking <b>second</b> overall among zero-shot coarse pose estimation methods while running roughly <b>2× faster</b> than the top-performing Co-op (0.98 s/obj).
 </p>
 
 <div align="center">
@@ -226,11 +237,11 @@ We sincerely thank the authors of [MegaPose](https://github.com/megapose6d) for 
 If you find this work useful, please consider citing:
 
 ```bibtex
-@article{yilmaz2026pnp-transformer,
-  title={PnP-Transformer: A Neural Pose Solver for Zero-Shot 6D Object Pose Estimation},
-  author={Yilmaz, E. B. and Genc, Y.},
-  journal={arXiv preprint arXiv:2026.xxxxx},
-  year={2026}
+@inproceedings{yilmaz2026pnp,
+title={PnP-Transformer: A Neural Pose Solver for Zero-Shot 6D Object Pose Estimation},
+author={Yilmaz, Emirkan Burak and Genc, Yakup},
+booktitle={Proceedings of the IEEE/CVF International Conference on Computer Vision},
+year={2026}
 }
 ``` -->
 
