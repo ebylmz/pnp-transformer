@@ -23,6 +23,8 @@ import matplotlib
 matplotlib.use("PDF")
 import matplotlib.pyplot as plt
 import matplotlib.cm as cm
+from matplotlib.patches import Circle, Wedge
+from matplotlib.collections import PatchCollection
 
 from sklearn.neighbors import KNeighborsRegressor
 from sklearn.manifold import TSNE
@@ -184,6 +186,132 @@ def run_tsne(Z: torch.Tensor, perplexity: float = 30.0, seed: int = 42) -> np.nd
     return tsne.fit_transform(Z_np)
 
 
+def add_azimuth_fill_legend(ax: plt.Axes) -> None:
+    """
+    Renders an ultra-compact, vertically aligned visual key for azimuth circle fills
+    anchored in the top-left corner.
+    """
+    key_steps = [
+        (r"$+\pi$",           1.00),
+        (r"$+\frac{\pi}{2}$", 0.75),
+        (r"$0$",              0.50),
+        (r"$-\frac{\pi}{2}$", 0.25),
+        (r"$-\pi$",           0.00),
+    ]
+
+    # Bounding box positioned at the top-left (x: 0.025, y: 0.72, w: 0.15, h: 0.25)
+    box = plt.Rectangle(
+        (0.025, 0.72), 0.15, 0.25,
+        transform=ax.transAxes,
+        facecolor="white",
+        edgecolor="#CBD5E1",
+        linewidth=0.6,
+        alpha=0.95,
+        zorder=9,
+    )
+    ax.add_patch(box)
+
+    # Title
+    ax.text(
+        0.045, 0.945, "Azimuth",
+        transform=ax.transAxes,
+        fontsize=6.8,
+        fontweight="bold",
+        color="#0F172A",
+        va="top",
+        zorder=10,
+    )
+
+    # Layout geometry
+    r = 0.011         # Glyph radius
+    cx = 0.058        # Center X
+    y_start = 0.900   # First row Y (topmost)
+    y_gap = 0.038     # Vertical spacing between rows
+
+    for idx, (label, pct) in enumerate(key_steps):
+        cy = y_start - idx * y_gap
+
+        # Base circle
+        ax.add_patch(
+            Circle(
+                (cx, cy), r,
+                transform=ax.transAxes,
+                facecolor="#F8FAFC",
+                edgecolor="#334155",
+                linewidth=0.45,
+                zorder=10,
+            )
+        )
+
+        # Filled sweep wedge
+        if pct > 0:
+            ax.add_patch(
+                Wedge(
+                    (cx, cy), r, 0, pct * 360,
+                    transform=ax.transAxes,
+                    facecolor="#475569",
+                    edgecolor="#334155",
+                    linewidth=0.25,
+                    zorder=11,
+                )
+            )
+
+        # Label
+        ax.text(
+            cx + 0.024, cy, label,
+            transform=ax.transAxes,
+            fontsize=6.2,
+            va="center",
+            ha="left",
+            color="#334155",
+            zorder=10,
+        )
+                
+
+def plot_azimuth_wedges(ax: plt.Axes, Z2d: np.ndarray, azimuth: np.ndarray, 
+                        min_dist: float = 0.35, radius: float = 0.16) -> None:
+    """
+    Plots background manifold using circular glyphs filled proportionally to their azimuth.
+    Includes spatial nms/thinning to eliminate overlapping artifacts.
+    """
+    # 1. Thin out overlapping points in 2D t-SNE space
+    keep = []
+    for i in range(len(Z2d)):
+        if all(np.linalg.norm(Z2d[i] - Z2d[j]) >= min_dist for j in keep):
+            keep.append(i)
+    
+    pts = Z2d[keep]
+    azs = azimuth[keep]
+
+    # 2. Build base circles and filled azimuth wedges
+    bg_circles = []
+    fg_wedges = []
+    
+    for (x, y), az in zip(pts, azs):
+        # Normalize [-pi, pi] to [0, 360] degrees
+        theta = float(np.degrees(az) % 360)
+        
+        # Base background circle (white base with dark border)
+        bg_circles.append(Circle((x, y), radius))
+        
+        # Proportional slice / fill starting from 0 deg (3 o'clock)
+        if theta > 1e-2:
+            fg_wedges.append(Wedge((x, y), radius, 0, theta))
+
+    # Base circles collection
+    c_coll = PatchCollection(
+        bg_circles, facecolor="#F8FAFC", edgecolor="#334155", 
+        linewidths=0.6, zorder=2
+    )
+    # Wedge fill collection (charcoal fill)
+    w_coll = PatchCollection(
+        fg_wedges, facecolor="#475569", edgecolor="#334155", 
+        linewidths=0.4, zorder=3
+    )
+    
+    ax.add_collection(c_coll)
+    ax.add_collection(w_coll)
+
 def run_scenario_icosphere_poses(pose_encoder, poses_w2c: np.ndarray, device: str, seed: int) -> Tuple[torch.Tensor, np.ndarray, KNeighborsRegressor]:
     """
     Scenario 1: Build the background manifold, run t-SNE, and fit the kNN regressor.
@@ -198,12 +326,25 @@ def run_scenario_icosphere_poses(pose_encoder, poses_w2c: np.ndarray, device: st
     return Z_bg, Z2d_bg, knn
 
 
+def run_scenario_global_manifold(ax: plt.Axes, Z2d_bg: np.ndarray, az: np.ndarray) -> None:
+    """
+    Panel (a): All camera poses on the learned manifold with azimuth fill glyphs.
+    """
+    plot_azimuth_wedges(ax, Z2d_bg, az, min_dist=0.38, radius=0.18)
+    add_azimuth_fill_legend(ax)
+
+    ax.set_title(r"(a) Global Pose Manifold", fontsize=10)
+    ax.set_xlabel("t-SNE Dim 1")
+    ax.set_ylabel("t-SNE Dim 2")
+    ax.axis("equal")
+    ax.grid(True, linestyle=":", alpha=0.35)
+
+
 def run_scenario_trajectory(pose_encoder, poses_w2c: np.ndarray, knn: KNeighborsRegressor, 
                            device: str, ax: plt.Axes, fig: plt.Figure, Z2d_bg: np.ndarray, 
                            n_traj: int) -> None:
     """
-    Scenario 2: Trajectory Tracing (0 -> 2pi Y-axis orbit) projected via kNN.
-    Renders the trajectory path using an aesthetic Emerald Teal (Start) and Rose Coral (End) scheme.
+    Panel (b): Trajectory Tracing with background limited only to the orbit anchors.
     """
     print("  [Scenario 2] Computing Trajectory Tracing...")
     T_seed = torch.from_numpy(poses_w2c[1]).float()
@@ -218,34 +359,27 @@ def run_scenario_trajectory(pose_encoder, poses_w2c: np.ndarray, knn: KNeighbors
     Z_traj = encode_poses(pose_encoder, traj_poses, device)
     Z2d_traj = knn.predict(Z_traj.numpy())
 
-    az, _, _ = pose_labels(poses_w2c)
-
-    # 1. Background Manifold Scatter
-    ax.scatter(Z2d_bg[:, 0], Z2d_bg[:, 1], c=az, cmap="hsv",
-               s=10, alpha=0.30, linewidths=0)
-    
-    # 2. Charcoal Trajectory Path Line
+    # Continuous trajectory path
     ax.plot(np.append(Z2d_traj[:, 0], Z2d_traj[0, 0]),
             np.append(Z2d_traj[:, 1], Z2d_traj[0, 1]),
-            color="#2B2B2B", lw=1.0, alpha=0.75, zorder=4)
+            color="#0F172A", lw=1.6, alpha=0.85, zorder=4)
 
-    # 3. Intermediate Trajectory Nodes
-    ax.scatter(Z2d_traj[:, 0], Z2d_traj[:, 1], c="#4A4A4A",
-               s=14, zorder=5, edgecolors="k", linewidths=0.2)
+    # Subsampled orbit anchor nodes
+    ax.scatter(Z2d_traj[:, 0], Z2d_traj[:, 1], c="#334155",
+               s=14, zorder=5, edgecolors="k", linewidths=0.2, label="Orbit Steps")
 
-    # 4. Aesthetic Markers for Start (Emerald) and End (Rose Coral)
-    c_start = "#10B981"  # Emerald Teal
-    c_end   = "#F43F5E"  # Rose Coral
-
+    # Start and End markers
+    c_start = "#10B981"
+    c_end   = "#F43F5E"
     ax.scatter(Z2d_traj[0, 0], Z2d_traj[0, 1], c=c_start, edgecolors="black",
-               linewidths=0.8, s=60, zorder=7, label=r"Start ($t=0$)")
+               linewidths=1.0, s=75, zorder=7, label=r"Start ($t=0$)")
     ax.scatter(Z2d_traj[-1, 0], Z2d_traj[-1, 1], c=c_end, edgecolors="black",
-               linewidths=0.8, s=60, zorder=7, label=r"End ($t=2\pi$)")
+               linewidths=1.0, s=75, zorder=7, label=r"End ($t=2\pi$)")
 
-    # Subplot Formatting
-    ax.set_title(r"(a) Trajectory Tracing ($0 \to 2\pi$)", fontsize=10)
+    ax.set_title(r"(b) Trajectory Tracing ($0 \to 2\pi$)", fontsize=10)
     ax.set_xlabel("t-SNE Dim 1")
     ax.set_ylabel("t-SNE Dim 2")
+    ax.tick_params(labelleft=True)  # Ensure Y-ticks and labels are visible
     ax.legend(loc="upper right", fontsize=7.5, framealpha=0.95)
     ax.axis("equal")
     ax.grid(True, linestyle=":", alpha=0.35)
@@ -253,16 +387,14 @@ def run_scenario_trajectory(pose_encoder, poses_w2c: np.ndarray, knn: KNeighbors
 
 def run_scenario_additivity(Z_bg: torch.Tensor, poses_w2c: np.ndarray, knn: KNeighborsRegressor, 
                             ax: plt.Axes, fig: plt.Figure, Z2d_bg: np.ndarray, 
-                            k_neighbors: int) -> plt.cm.ScalarMappable:
+                            k_neighbors: int) -> None:
     """
-    Scenario 3: Latent Additivity projected via kNN.
-    Returns the background ScalarMappable for the shared azimuth colorbar.
+    Panel (c): Latent Additivity limited strictly to active local points.
     """
     print("  [Scenario 3] Computing Latent Additivity...")
     idx_a = 1
     dists = torch.norm(Z_bg - Z_bg[idx_a], dim=-1)
     dists[idx_a] = float("inf")
-    # take the most frequent 5 nearest neighbors
     idx_b = torch.topk(dists, k=5, largest=False).indices[1]
 
     delta_z = Z_bg[idx_b] - Z_bg[idx_a]
@@ -276,92 +408,110 @@ def run_scenario_additivity(Z_bg: torch.Tensor, poses_w2c: np.ndarray, knn: KNei
     p2d_a      = knn.predict(Z_bg[idx_a:idx_a+1].numpy())[0]
     p2d_b      = knn.predict(Z_bg[idx_b:idx_b+1].numpy())[0]
 
-    az, _, _ = pose_labels(poses_w2c)
-
-    # 1. Background Manifold Scatter
-    sc = ax.scatter(Z2d_bg[:, 0], Z2d_bg[:, 1], c=az, cmap="hsv",
-                    s=10, alpha=0.30, linewidths=0)
-
-    # 2. Transferred Local Vectors (Crimson)
+    # Transferred local vectors
     for i in range(k_neighbors):
         ax.annotate("", xy=(p2d_exp[i, 0], p2d_exp[i, 1]),
                     xytext=(p2d_starts[i, 0], p2d_starts[i, 1]),
-                    arrowprops=dict(arrowstyle="->", color="crimson", lw=1.2, alpha=0.85))
-        ax.scatter(p2d_starts[i, 0], p2d_starts[i, 1], c="black", s=14, zorder=6)
-        ax.scatter(p2d_exp[i, 0],    p2d_exp[i, 1],    c="crimson", s=14, zorder=6)
+                    arrowprops=dict(arrowstyle="->", color="#DC2626", lw=1.3, alpha=0.90))
+        ax.scatter(p2d_starts[i, 0], p2d_starts[i, 1], c="#1E293B", s=18, zorder=6)
+        ax.scatter(p2d_exp[i, 0],    p2d_exp[i, 1],    c="#DC2626", s=18, zorder=6)
 
-    # 3. Source Generator Pair (Royal Blue)
+    # Source generator pair
     ax.annotate("", xy=(p2d_b[0], p2d_b[1]), xytext=(p2d_a[0], p2d_a[1]),
-                arrowprops=dict(arrowstyle="->", color="royalblue", lw=2.2, zorder=7))
+                arrowprops=dict(arrowstyle="->", color="#2563EB", lw=2.2, zorder=7))
     
-    ax.scatter(p2d_a[0], p2d_a[1], c="black", edgecolors="royalblue", 
-               linewidths=1.5, s=48, zorder=8, label=r"Source $\mathbf{z}_A$")
-    ax.scatter(p2d_b[0], p2d_b[1], c="royalblue", edgecolors="black", 
-               linewidths=0.4, s=48, zorder=8, label=r"Source $\mathbf{z}_B$")
+    ax.scatter(p2d_a[0], p2d_a[1], c="black", edgecolors="#2563EB", 
+               linewidths=1.5, s=55, zorder=8, label=r"Source $\mathbf{z}_A$")
+    ax.scatter(p2d_b[0], p2d_b[1], c="#2563EB", edgecolors="black", 
+               linewidths=0.5, s=55, zorder=8, label=r"Source $\mathbf{z}_B$")
 
-    # 4. Formula Box Annotation
     formula_text = r"$\Delta \mathbf{z} = \mathbf{z}_B - \mathbf{z}_A$" + "\n" + r"$\mathbf{z}_{\mathrm{exp}} = \mathbf{z}_{\mathrm{start}} + \Delta \mathbf{z}$"
     ax.text(
         0.03, 0.97, formula_text, 
         transform=ax.transAxes, 
         fontsize=8, 
-        linespacing=1.1,                 # Controls spacing between lines cleanly
+        linespacing=1.1,
         verticalalignment='top',
         horizontalalignment='left',
         bbox=dict(
-            boxstyle="round,pad=0.2",   # Tightens internal padding around text
+            boxstyle="round,pad=0.2",
             facecolor="white", 
             edgecolor="lightgray", 
             alpha=0.9
         )
     )
 
-
-    # Subplot Titles & Formatting
-    ax.set_title(r"(b) Latent Additivity", fontsize=10)
+    ax.set_title(r"(c) Latent Additivity", fontsize=10)
     ax.set_xlabel("t-SNE Dim 1")
+    ax.set_ylabel("t-SNE Dim 2")
+    ax.tick_params(labelleft=True)  # Ensure Y-ticks and labels are visible
     ax.legend(loc="upper right", fontsize=7.5, framealpha=0.95, handletextpad=0.2)
     ax.axis("equal")
     ax.grid(True, linestyle=":", alpha=0.35)
+    
 
-    return sc
+def save_single_plot(plot_fn, out_path_base: str, figsize: Tuple[float, float] = (4.4, 4.0)) -> None:
+    """Helper to render and save an individual panel to standalone PDF and PNG."""
+    fig, ax = plt.subplots(figsize=figsize, dpi=300)
+    plot_fn(ax, fig)
+    fig.tight_layout()
+    
+    fig.savefig(f"{out_path_base}.pdf", format="pdf", bbox_inches="tight")
+    fig.savefig(f"{out_path_base}.png", format="png", dpi=300, bbox_inches="tight")
+    plt.close(fig)
+    print(f"  [SAVED] Standalone: {out_path_base}.pdf / .png")
 
 
 def create_eccv_combined_pdf(pose_encoder, poses_w2c: np.ndarray, device: str, 
                              out_dir: str, n_traj: int, k_neighbors: int, label: str, seed: int) -> None:
     """
-    Orchestrates Scenario 1, Scenario 2, and Scenario 3 to produce 
-    a publication-ready ECCV multi-panel figure.
+    Produces the combined 3-panel figure AND saves each of the 3 panels as standalone files.
     """
-    print(f"\n[ECCV Figure] Generating combined PDF figure [{label}]...")
+    print(f"\n[ECCV Figure] Generating 3-panel and standalone figures [{label}]...")
 
-    # Scenario 1: Background Manifold & kNN Model
     Z_bg, Z2d_bg, knn = run_scenario_icosphere_poses(pose_encoder, poses_w2c, device, seed=seed)
+    az, _, _ = pose_labels(poses_w2c)
 
-    # Setup 1x2 Subplots with Shared Y-Axis
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(9.5, 4.2), dpi=300, sharey=True)
+    # -------------------------------------------------------------
+    # 1. Save Standalone Plots (Panels a, b, and c separately)
+    # -------------------------------------------------------------
+    # Panel (a): Global Manifold
+    save_single_plot(
+        lambda ax, fig: run_scenario_global_manifold(ax, Z2d_bg, az),
+        os.path.join(out_dir, f"latent_space_{label}_a_manifold")
+    )
 
-    # Scenario 2: Trajectory Tracing
-    run_scenario_trajectory(pose_encoder, poses_w2c, knn, device, ax1, fig, Z2d_bg, n_traj)
+    # Panel (b): Trajectory Tracing
+    save_single_plot(
+        lambda ax, fig: run_scenario_trajectory(pose_encoder, poses_w2c, knn, device, ax, fig, Z2d_bg, n_traj),
+        os.path.join(out_dir, f"latent_space_{label}_b_trajectory")
+    )
 
-    # Scenario 3: Latent Additivity
-    sc_azimuth = run_scenario_additivity(Z_bg, poses_w2c, knn, ax2, fig, Z2d_bg, k_neighbors)
+    # Panel (c): Latent Additivity
+    save_single_plot(
+        lambda ax, fig: run_scenario_additivity(Z_bg, poses_w2c, knn, ax, fig, Z2d_bg, k_neighbors),
+        os.path.join(out_dir, f"latent_space_{label}_c_additivity")
+    )
 
-    # Single Shared Vertical Colorbar on Far Right
-    cbar_right = fig.colorbar(sc_azimuth, ax=[ax1, ax2], fraction=0.022, pad=0.03)
-    cbar_right.set_label("Azimuth (rad)", fontsize=8.5)
-    cbar_right.ax.tick_params(labelsize=8)
+    # -------------------------------------------------------------
+    # 2. Save Combined 3-Panel Strip
+    # -------------------------------------------------------------
+    fig, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(12.8, 3.8), dpi=300, sharey=True)
 
-    # Save PDF & PNG
-    pdf_path = os.path.join(out_dir, f"latent_space_{label}.pdf")
-    png_path = os.path.join(out_dir, f"latent_space_{label}.png")
+    run_scenario_global_manifold(ax1, Z2d_bg, az)
+    run_scenario_trajectory(pose_encoder, poses_w2c, knn, device, ax2, fig, Z2d_bg, n_traj)
+    run_scenario_additivity(Z_bg, poses_w2c, knn, ax3, fig, Z2d_bg, k_neighbors)
+
+    fig.tight_layout()
+
+    pdf_combined = os.path.join(out_dir, f"latent_space_{label}.pdf")
+    png_combined = os.path.join(out_dir, f"latent_space_{label}.png")
     
-    fig.savefig(pdf_path, format="pdf", bbox_inches="tight")
-    fig.savefig(png_path, format="png", dpi=300, bbox_inches="tight")
+    fig.savefig(pdf_combined, format="pdf", bbox_inches="tight")
+    fig.savefig(png_combined, format="png", dpi=300, bbox_inches="tight")
     plt.close(fig)
 
-    print(f"  [SUCCESS] Saved Vector PDF Figure: {pdf_path}")
-    print(f"  [SUCCESS] Saved Preview PNG Figure: {png_path}")
+    print(f"  [SAVED] Combined 3-Panel: {pdf_combined} / {png_combined}")
 
 
 def parse_args():
@@ -407,21 +557,10 @@ def main():
     sort_idx = np.argsort(-el)
     poses_global = poses_global[sort_idx]
     
-    T_fixed = torch.from_numpy(poses_global[0]).float()
-    T_fixed_inv = torch.from_numpy(invert_transform_matrix(T_fixed.numpy())).float()
-    T_global_t  = torch.from_numpy(poses_global).float()
-    
-    poses_relative = torch.bmm(
-        T_global_t, T_fixed_inv.unsqueeze(0).expand(len(poses_global), -1, -1)
-    ).numpy()
-
-    modes = []
-
-    for label, poses in modes:
-        create_eccv_combined_pdf(
-            pose_encoder, poses, args.device, args.out_dir, 
-            n_traj=args.n_traj, k_neighbors=args.k_neighbors, label=label, seed=args.seed
-        )
+    create_eccv_combined_pdf(
+        pose_encoder, poses_global, args.device, args.out_dir, 
+        n_traj=args.n_traj, k_neighbors=args.k_neighbors, label='global', seed=args.seed
+    )
 
     print(f"\nAll publication outputs written to: {args.out_dir}")
 
