@@ -5,7 +5,7 @@
 <p>R6D Workshop @ ECCV 2026</p></h3>
 
 <a href="assets/eccv_poster.pdf" target="_blank" rel="noopener noreferrer"><img src="https://img.shields.io/badge/ECCV_2026-Poster-green" alt="Poster"></a>
-<a href="https://openreview.net/forum?id=jVK75V3Wto" target="_blank" rel="noopener noreferrer"><img src="https://img.shields.io/badge/OpenReview-Paper-8C1515" alt="Paper"></a>
+<a href="https://arxiv.org/abs/2610.26096" target="_blank" rel="noopener noreferrer"><img src="https://img.shields.io/badge/arXiv-2605.15195-b31b1b" alt="arXiv"></a>
 <a href="https://huggingface.co/ebylmz/pnp-transformer-pretrained" target="_blank" rel="noopener noreferrer"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Pretrained%20Model-blue" alt="Hugging Face"></a>
 
 <p>
