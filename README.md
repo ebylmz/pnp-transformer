@@ -222,18 +222,18 @@ python scripts/train.py \
 
 We sincerely thank the authors of [MegaPose](https://github.com/megapose6d) for their synthetic training datasets, [CroCov2](https://github.com/naver/croco/) and [DINOv3](https://github.com/facebookresearch/dinov3) for the pretrained models, and the [BOP Toolkit](https://github.com/thodan/bop_toolkit) for the evaluation tools, as well as for generously making their code and resources publicly available to the research community.
 
-<!-- ## Citation
+## Citation
 
-If you find this work useful, please consider citing:
+If you find this work useful, please consider citing (currently available on arXiv):
 
 ```bibtex
-@inproceedings{yilmaz2026pnp,
-title={PnP-Transformer: A Neural Pose Solver for Zero-Shot 6D Object Pose Estimation},
-author={Yilmaz, Emirkan Burak and Genc, Yakup},
-booktitle={Proceedings of the IEEE/CVF International Conference on Computer Vision},
-year={2026}
+@article{yilmaz2026pnp,
+  title={PnP-Transformer: A Neural Pose Solver for 6D Object Pose Estimation},
+  author={Yilmaz, Emirkan Burak and Genc, Yakup},
+  journal={arXiv preprint arXiv:2610.26096},
+  year={2026}
 }
-``` -->
+```
 
 ## License
 
