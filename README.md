@@ -228,7 +228,7 @@ If you find this work useful, please consider citing (currently available on arX
 
 ```bibtex
 @article{yilmaz2026pnp,
-  title={PnP-Transformer: A Neural Pose Solver for 6D Object Pose Estimation},
+  title={PnP-Transformer: A Neural Pose Solver for Zero-Shot 6D Object Pose Estimation},
   author={Yilmaz, Emirkan Burak and Genc, Yakup},
   journal={arXiv preprint arXiv:2610.26096},
   year={2026}
